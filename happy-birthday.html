@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Only For U</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050505; /* Deep space black */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* 1. Intro Screen & Button */
+        #intro-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 10;
+            transition: opacity 1s ease;
+        }
+
+        #start-btn {
+            padding: 15px 50px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #fff;
+            background: transparent;
+            border: 2px solid #ff004c;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 0, 76, 0.4);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        #start-btn:hover {
+            background: #ff004c;
+            box-shadow: 0 0 30px rgba(255, 0, 76, 0.8);
+            transform: scale(1.05);
+        }
+
+        .hint {
+            margin-top: 20px;
+            font-size: 12px;
+            color: #888;
+            letter-spacing: 1px;
+        }
+
+        /* 3. Greeting Text Overlay */
+        #greeting-text {
+            position: absolute;
+            top: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: clamp(20px, 4vw, 40px);
+            font-weight: 600;
+            text-align: center;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+            opacity: 0;
+            z-index: 5;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+</head>
+<body>
+
+    <div id="intro-screen">
+        <button id="start-btn">Click to Open</button>
+        <div class="hint">Double-click anywhere for interactive effects. Drag to move, zoom in or out.</div>
+    </div>
+
+    <div id="greeting-text">Happy Birthday, Dyndyn ❣️</div>
+
+    <div id="canvas-container"></div>
+
+    <script>
+        // --- 1. Scene Setup ---
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x050505, 0.0005); 
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3000);
+        // Start far away
+        camera.position.set(0, 0, 1000); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Add OrbitControls (Allows dragging to rotate like in the video)
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enabled = false; // Disable until animation finishes
+
+        // --- 2. Create the 3D Elements ---
+        
+        // Group for the rotating universe
+        const universe = new THREE.Group();
+        scene.add(universe);
+
+        // A. Background Stars (Random scatter)
+        const bgGeo = new THREE.BufferGeometry();
+        const bgCount = 2000;
+        const bgPos = new Float32Array(bgCount * 3);
+        for(let i=0; i<bgCount*3; i++) {
+            bgPos[i] = (Math.random() - 0.5) * 2000;
+        }
+        bgGeo.setAttribute('position', new THREE.BufferAttribute(bgPos, 3));
+        const bgMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, transparent: true, opacity: 0.6 });
+        universe.add(new THREE.Points(bgGeo, bgMat));
+
+        // B. Central Red Sphere (The dense constellation)
+        const sphereGeo = new THREE.BufferGeometry();
+        const sphereCount = 8000;
+        const spherePos = new Float32Array(sphereCount * 3);
+        const sphereRadius = 100;
+        for(let i=0; i<sphereCount; i++) {
+            // Plot points randomly inside a sphere
+            const r = sphereRadius * Math.cbrt(Math.random());
+            const theta = Math.random() * 2 * Math.PI;
+            const phi = Math.acos(2 * Math.random() - 1);
+            spherePos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+            spherePos[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+            spherePos[i*3+2] = r * Math.cos(phi);
+        }
+        sphereGeo.setAttribute('position', new THREE.BufferAttribute(spherePos, 3));
+        const sphereMat = new THREE.PointsMaterial({ color: 0xff0033, size: 2, blending: THREE.AdditiveBlending });
+        universe.add(new THREE.Points(sphereGeo, sphereMat));
+
+        // C. The Flat Particle Ring (Surrounding the sphere)
+        const ringGeo = new THREE.BufferGeometry();
+        const ringCount = 10000;
+        const ringPos = new Float32Array(ringCount * 3);
+        for(let i=0; i<ringCount; i++) {
+            const r = 120 + Math.random() * 400; // Spread from edge of sphere outwards
+            const theta = Math.random() * 2 * Math.PI;
+            ringPos[i*3] = r * Math.cos(theta);
+            ringPos[i*3+1] = (Math.random() - 0.5) * 15; // Very flat Y axis (thickness of the ring)
+            ringPos[i*3+2] = r * Math.sin(theta);
+        }
+        ringGeo.setAttribute('position', new THREE.BufferAttribute(ringPos, 3));
+        const ringMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, transparent: true, opacity: 0.8 });
+        universe.add(new THREE.Points(ringGeo, ringMat));
+
+        // D. The Photo Frames (Embedded in the ring)
+        const photoGroup = new THREE.Group();
+        universe.add(photoGroup);
+        const photoMeshes = [];
+        const textureLoader = new THREE.TextureLoader();
+        
+        // Add your image filenames here!
+        const photoUrls = [
+            './assets/img/girl1.PNG',
+            './assets/img/girl2.jpeg',
+            './assets/img/girl3.jpeg',
+            './assets/img/girl4.jpeg',
+            './assets/img/girl5.jpeg',
+            './assets/img/girl6.jpeg',
+            './assets/img/girl7.PNG',
+            './assets/img/girl8.jpeg',
+            './assets/img/girl9.jpeg',
+            './assets/img/Revan1.jpeg',
+        ];
+
+        for(let i = 0; i < 40; i++) {
+            const texUrl = photoUrls[Math.floor(Math.random() * photoUrls.length)];
+            const texture = textureLoader.load(texUrl);
+            
+            // Make frames slightly rectangular or square based on your photos
+            const planeGeo = new THREE.PlaneGeometry(35, 35); 
+            const planeMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+            const plane = new THREE.Mesh(planeGeo, planeMat);
+
+            // Position them in the flat ring
+            const r = 180 + Math.random() * 300; 
+            const theta = Math.random() * 2 * Math.PI;
+            plane.position.x = r * Math.cos(theta);
+            plane.position.y = (Math.random() - 0.5) * 20; 
+            plane.position.z = r * Math.sin(theta);
+
+            // Make them face the center slightly, or stand upright in the ring
+            plane.lookAt(0, plane.position.y, 0);
+
+            // Start them tiny so we can pop them in later
+            plane.scale.set(0, 0, 0); 
+
+            photoGroup.add(plane);
+            photoMeshes.push(plane);
+        }
+
+        // --- 3. Animation Sequence & Music ---
+        const startBtn = document.getElementById('start-btn');
+        const introScreen = document.getElementById('intro-screen');
+        const greetingText = document.getElementById('greeting-text');
+        const bgMusic = new Audio('./assets/song/about-you.mp3');
+        bgMusic.loop = true;
+
+        startBtn.addEventListener('click', () => {
+            // Hide intro
+            introScreen.style.opacity = 0;
+            setTimeout(() => introScreen.style.display = 'none', 1000);
+            bgMusic.play(); // Mulai mainkan musik
+
+            const tl = gsap.timeline({
+                onComplete: () => {
+                    controls.enabled = true; // Allow user to drag around after animation
+                }
+            });
+
+            // Step 1: Fast Zoom IN right to the edge of the red sphere
+            tl.to(camera.position, {
+                z: 110, 
+                duration: 2.5, 
+                ease: "power2.inOut"
+            })
+            // Step 2: Zoom OUT and tilt UP to reveal the Saturn-like ring
+            .to(camera.position, {
+                x: 0,
+                y: 350, 
+                z: 600,
+                duration: 3, 
+                ease: "power2.out"
+            }, "+=0.5")
+            // Step 3: Pop the photos in
+            .to(photoMeshes.map(m => m.scale), {
+                x: 1, 
+                y: 1, 
+                z: 1, 
+                duration: 1.5, 
+                stagger: 0.02, // Pops them in one by one rapidly
+                ease: "back.out(1.5)"
+            }, "-=2")
+            // Step 4: Fade in the greeting text
+            .to(greetingText, { 
+                opacity: 1, 
+                duration: 1.5 
+            }, "-=1.5");
+        });
+
+        // --- 4. Render Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Spin the whole universe slowly
+            universe.rotation.y += 0.001;
+            
+            // Spin the photo ring slightly faster in the opposite direction for a cool parallax effect
+            photoGroup.rotation.y -= 0.002;
+
+            controls.update(); // Required for damping
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
